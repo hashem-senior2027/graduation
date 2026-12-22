@@ -46,6 +46,19 @@ h1{font-size:38px;margin-top:30px;text-shadow:0 0 22px #d9ad4e66}
 .thanks{font:700 22px/2.1 'Aref Ruqaa',serif}
 .aya{margin-top:28px}
 h1{margin-top:8px}
+#box[open]{display:flex;flex-direction:column;width:min(96vw,460px);height:92vh;max-height:92vh}
+#list{flex:1 0 auto}
+#list article{display:flex;flex-direction:column;position:relative;min-height:320px;margin:30px 0 24px;padding:36px 24px 30px;border:0;white-space:normal;color:#43290f;font:700 21px/2.2 Amiri,serif;background:radial-gradient(ellipse at center,#0000 55%,#9a6a2a55),repeating-linear-gradient(0deg,#0000 0 6px,#a87c3a14 6px 7px),repeating-linear-gradient(90deg,#0000 0 11px,#a87c3a0f 11px 13px),#efdcae;box-shadow:0 10px 22px #0004}
+#list article::before,#list article::after{content:"";position:absolute;left:-8px;right:-8px;height:22px;border-radius:11px;background:linear-gradient(#f6e8c2,#d9b877 55%,#a67c43);box-shadow:0 4px 7px #0004}
+#list article::before{top:-11px}
+#list article::after{bottom:-11px}
+.text{white-space:pre-wrap;text-align:center;margin:auto 0}
+.sign{direction:rtl;text-align:right;margin-top:26px;font:700 27px/1.8 'Aref Ruqaa',serif;color:#6b3e12}
+#list article a{text-align:center;color:#6b3e12;margin-top:14px;font-size:18px}
+#nav{display:flex;gap:10px}
+#del{background:none;color:#a33a32;border:1px solid #a33a32}
+#del[hidden]{display:none}
+#nav[hidden]{display:none}
 </style>
 </head>
 <body>
@@ -81,6 +94,8 @@ h1{margin-top:8px}
   <button id="read">افتح الصندوق</button>
   <p class="status" id="count"></p>
   <div id="list"></div>
+  <div id="nav" hidden><button id="prev">→ السابقة</button><button id="next">التالية ←</button></div>
+  <button id="del" hidden>🗑️ امسح الرسالة</button>
   <button id="close">اقفل</button>
 </dialog>
 </main>
@@ -123,22 +138,53 @@ $('send').onclick = async () => {
 };
 $('open').onclick = () => $('box').showModal();
 $('close').onclick = () => $('box').close();
+let rows = [], page = 0, pass = '';
+function show(){
+  $('list').textContent = '';
+  $('nav').hidden = rows.length < 2;
+  $('del').hidden = !rows.length;
+  if(!rows.length){ $('count').textContent = 'لسه مفيش رسايل.'; return; }
+  const r = rows[page];
+  $('count').textContent = 'رسالة ' + (page+1) + ' من ' + rows.length;
+  const a = document.createElement('article');
+  const add = (tag, cls, text) => {
+    const e = document.createElement(tag);
+    e.className = cls; e.textContent = text; a.append(e);
+    return e;
+  };
+  add('div', 'text', r[2]);
+  if(String(r[3]).startsWith('https://')){
+    const l = add('a', '', '📎 افتح المرفق');
+    l.href = r[3]; l.target = '_blank';
+  }
+  add('div', 'sign', r[1] || 'حد بيحبك');
+  $('list').append(a);
+  $('prev').disabled = page === 0;
+  $('next').disabled = page === rows.length - 1;
+  $('box').scrollTop = 0;
+}
+$('prev').onclick = () => { page--; show(); };
+$('next').onclick = () => { page++; show(); };
 $('read').onclick = async () => {
-  $('count').textContent = 'بنفتح…'; $('list').textContent = '';
+  $('count').textContent = 'بنفتح…'; $('list').textContent = ''; $('nav').hidden = $('del').hidden = true;
+  pass = $('pass').value;
   try{
-    const {rows} = await api({action:'read', pass:$('pass').value});
-    $('count').textContent = 'عدد الرسايل: ' + rows.length;
-    rows.reverse().forEach(r => {
-      const a = document.createElement('article');
-      a.textContent = (r[1] || 'حد بيحبك') + '\n' + r[2];
-      if(String(r[3]).startsWith('https://')){
-        const l = document.createElement('a');
-        l.href = r[3]; l.target = '_blank'; l.textContent = '\n📎 افتح المرفق';
-        a.append(l);
-      }
-      $('list').append(a);
-    });
+    rows = (await api({action:'read', pass})).rows.reverse();
+    page = 0; show();
   }catch(e){ $('count').textContent = 'كلمة السر غلط أو النت فاصل.'; }
+};
+$('del').onclick = async () => {
+  if(!confirm('تمسح الرسالة دي؟')) return;
+  const r = rows[page];
+  $('del').disabled = $('prev').disabled = $('next').disabled = $('read').disabled = true;
+  $('count').textContent = 'بنمسح…';
+  try{
+    await api({action:'delete', pass, time:r[0], name:r[1], text:r[2]});
+    rows.splice(page, 1);
+    page = Math.max(0, Math.min(page, rows.length - 1));
+    show();
+  }catch(e){ show(); $('count').textContent = 'الرسالة ما اتمسحتش. جرب تاني.'; }
+  $('del').disabled = $('read').disabled = false;
 };
 function party(){
   for(let i=0;i<30;i++){
